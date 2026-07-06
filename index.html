@@ -1,0 +1,1437 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+      <title>Templo-2D</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" type="image/png" href="img/LOGO 3D.png">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <style>
+    /* ══════════════════════════════════════════
+       SHARED RETRO OVERLAY BASE
+    ══════════════════════════════════════════ */
+    .retro-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: rgba(5, 8, 20, 0.88);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      align-items: center;
+      justify-content: center;
+    }
+    .retro-overlay.active { display: flex; }
+
+    /* scanline texture */
+    .retro-overlay::before {
+      content:'';
+      position:absolute;
+      inset:0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(0,0,0,0.18) 3px,
+        rgba(0,0,0,0.18) 4px
+      );
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* ── RETRO FRAME (shared by PDF and videos) ── */
+    .retro-frame {
+      position: relative;
+      background: #0b0f1a;
+      border: 4px solid #00eaff;
+      box-shadow:
+        0 0 0 4px #0b0f1a,
+        0 0 0 8px #ffe600,
+        0 0 0 12px #0b0f1a,
+        0 0 0 16px #ff2d78,
+        0 0 24px 20px rgba(0,234,255,0.25);
+      image-rendering: pixelated;
+    }
+
+    /* pixel corners on any retro-frame */
+    .retro-frame::before, .retro-frame::after {
+      content:'';
+      position:absolute;
+      width:18px; height:18px;
+      background:#ffe600;
+      z-index:6;
+    }
+    .retro-frame::before { top:-4px; left:-4px; }
+    .retro-frame::after  { bottom:-4px; right:-4px; }
+
+    /* ── CLOSE BUTTON (shared) ── */
+    .retro-close-btn {
+      position: absolute;
+      top: -18px;
+      right: -18px;
+      font-family: 'Press Start 2P', cursive;
+      font-size: 12px;
+      background: #ff2d78;
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      width: 42px;
+      height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      box-shadow:
+        4px 0 0 0 #8b0034,
+        0 4px 0 0 #8b0034,
+        4px 4px 0 0 #4a001c,
+        -2px -2px 0 0 #ff8fb3;
+      transition: transform 0.08s, background 0.1s;
+    }
+    .retro-close-btn:hover  { background: #ff5fa0; transform: scale(1.1); }
+    .retro-close-btn:active { transform: translate(2px,2px); }
+
+    /* ── RETRO BUTTONS (shared) ── */
+    .retro-btn {
+      font-family: 'Press Start 2P', cursive;
+      font-size: 11px;
+      color: #0b0f1a;
+      background: #ffe600;
+      border: none;
+      cursor: pointer;
+      padding: 10px 18px;
+      position: relative;
+      image-rendering: pixelated;
+      box-shadow:
+        4px 0 0 0 #b8a900,
+        0 4px 0 0 #b8a900,
+        4px 4px 0 0 #7a6f00,
+        -2px -2px 0 0 #fff176;
+      transition: transform 0.08s, box-shadow 0.08s;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      /* Always full yellow — never dimmed */
+      opacity: 1 !important;
+    }
+    .retro-btn:hover {
+      background: #fff176;
+      color: #0b0f1a;
+      transform: translate(-1px,-1px);
+      box-shadow:
+        5px 0 0 0 #b8a900,
+        0 5px 0 0 #b8a900,
+        5px 5px 0 0 #7a6f00,
+        -2px -2px 0 0 #fffde7;
+      opacity: 1 !important;
+    }
+    .retro-btn:active {
+      transform: translate(2px,2px);
+      box-shadow:
+        2px 0 0 0 #b8a900,
+        0 2px 0 0 #b8a900,
+        2px 2px 0 0 #7a6f00;
+      opacity: 1 !important;
+    }
+
+    /* Loading blink */
+    .retro-loading {
+      font-family: 'Press Start 2P', cursive;
+      font-size: 10px;
+      color: #ffe600;
+      text-shadow: 0 0 10px #ffe600;
+      animation: blink 1s step-end infinite;
+      padding: 40px;
+      letter-spacing: 2px;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+    /* flip keyframes */
+    @keyframes flipLeft {
+      0%   { opacity:0; transform: perspective(600px) rotateY(0deg); }
+      30%  { opacity:1; transform: perspective(600px) rotateY(-25deg); }
+      60%  { opacity:0.6; transform: perspective(600px) rotateY(-55deg); }
+      100% { opacity:0; transform: perspective(600px) rotateY(-90deg); }
+    }
+    @keyframes flipRight {
+      0%   { opacity:0; transform: perspective(600px) rotateY(0deg); }
+      30%  { opacity:1; transform: perspective(600px) rotateY(25deg); }
+      60%  { opacity:0.6; transform: perspective(600px) rotateY(55deg); }
+      100% { opacity:0; transform: perspective(600px) rotateY(90deg); }
+    }
+    .animFlipLeft  { animation: flipLeft  0.42s ease-in-out forwards; }
+    .animFlipRight { animation: flipRight 0.42s ease-in-out forwards; }
+
+    /* ══════════════════════════════════════════
+       MÓDULO 1 – PDF VIEWER (original)
+    ══════════════════════════════════════════ */
+    
+
+    #pdfViewer,
+    #pdfViewer2,
+    #pdfViewer4 {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+
+   
+
+    #pdfCanvas,
+    #pdfCanvas2,
+    #pdfCanvas4 {
+      display: block;
+      max-width: 78vw;
+      max-height: 72vh;
+      image-rendering: auto;
+    }
+
+    #flipOverlayLeft,
+    #flipOverlayRight,
+    #flipOverlayLeft2,
+    #flipOverlayRight2,
+    #flipOverlayLeft4,
+    #flipOverlayRight4 {
+      position: absolute;
+      top: 0; bottom: 0;
+      width: 50%;
+      pointer-events: none;
+      z-index: 5;
+      background: linear-gradient(to right, rgba(0,234,255,0.08), transparent);
+      transform-origin: left center;
+      opacity: 0;
+    }
+    #flipOverlayRight,
+    #flipOverlayRight2,
+    #flipOverlayRight4 {
+      left: auto; right: 0;
+      transform-origin: right center;
+      background: linear-gradient(to left, rgba(0,234,255,0.08), transparent);
+    }
+
+    .pdf-controls {
+      display: flex;
+      align-items: center;
+      gap: 32px;
+    }
+
+    #btnPrev::before,
+    #btnPrev2::before,
+    #btnPrev4::before { content: '◄ '; }
+    #btnNext::after,
+    #btnNext2::after,
+    #btnNext4::after  { content: ' ►'; }
+
+    #pdfPageInfo,
+    #pdfPageInfo2,
+    #pdfPageInfo4 {
+      font-family: 'Press Start 2P', cursive;
+      font-size: 10px;
+      color: #00eaff;
+      text-shadow: 0 0 8px #00eaff, 0 0 18px #00eaff;
+      min-width: 110px;
+      text-align: center;
+      letter-spacing: 2px;
+    }
+
+    /* ══════════════════════════════════════════
+       MÓDULO 3 – GIT VIEWER (PDF + 2 Videos)
+    ══════════════════════════════════════════ */
+
+
+    #gitViewer {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+
+    /* The frame that holds either PDF canvas or video */
+    #gitFrame {
+      position: relative;
+    }
+
+    /* Git PDF canvas */
+    #gitPdfCanvas {
+      display: block;
+      max-width: 78vw;
+      max-height: 68vh;
+      image-rendering: auto;
+    }
+
+    /* flip overlays for git PDF */
+    #gitFlipLeft,
+    #gitFlipRight {
+      position: absolute;
+      top: 0; bottom: 0;
+      width: 50%;
+      pointer-events: none;
+      z-index: 5;
+      background: linear-gradient(to right, rgba(0,234,255,0.08), transparent);
+      transform-origin: left center;
+      opacity: 0;
+    }
+    #gitFlipRight {
+      left: auto; right: 0;
+      transform-origin: right center;
+      background: linear-gradient(to left, rgba(0,234,255,0.08), transparent);
+    }
+
+    /* Video element inside the frame */
+    #gitVideo {
+      display: none;
+      max-width: 78vw;
+      max-height: 68vh;
+      background: #000;
+      cursor: pointer;
+      outline: none;
+    }
+
+    /* Play overlay icon on video (when paused) — CLICKABLE */
+    #gitPlayIcon {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      /* pointer-events active so click on icon triggers play */
+      pointer-events: auto;
+      z-index: 7;
+      cursor: pointer;
+      background: transparent;
+    }
+    #gitPlayIcon.visible {
+      display: flex;
+    }
+
+    #gitPlayIcon span {
+      font-family: 'Press Start 2P', cursive;
+      font-size: 56px;
+      color: #ffe600;
+      text-shadow: 0 0 32px #ffe600, 0 0 8px #ffe600, 0 0 2px #fff;
+      line-height: 1;
+      /* subtle pulsing so it's obviously clickable */
+      animation: playPulse 1.4s ease-in-out infinite;
+    }
+    @keyframes playPulse {
+      0%,100% { transform: scale(1);    opacity: 1; }
+      50%      { transform: scale(1.12); opacity: 0.8; }
+    }
+
+    /* Controls row for git module */
+    .git-controls {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    /* Tab indicator showing current content */
+    #gitTabInfo {
+      font-family: 'Press Start 2P', cursive;
+      font-size: 9px;
+      color: #00eaff;
+      text-shadow: 0 0 8px #00eaff, 0 0 18px #00eaff;
+      min-width: 180px;
+      text-align: center;
+      letter-spacing: 1px;
+      line-height: 1.8;
+      white-space: pre-line;  /* allows \n in textContent to create line breaks */
+    }
+
+    /* Page counter for git PDF */
+    #gitPageInfo {
+      font-family: 'Press Start 2P', cursive;
+      font-size: 10px;
+      color: #ffe600;
+      text-shadow: 0 0 8px #ffe600, 0 0 18px #ffe600;
+      min-width: 110px;
+      text-align: center;
+      letter-spacing: 2px;
+    }
+
+    #gitBtnPrev::before { content: '◄ '; }
+    #gitBtnNext::after  { content: ' ►'; }
+
+    /* Separator dot between controls */
+    .ctrl-sep {
+      font-family: 'Press Start 2P', cursive;
+      font-size: 14px;
+      color: #ff2d78;
+      text-shadow: 0 0 8px #ff2d78;
+    }
+
+    /* ══════════════════════════════════════════
+       BOOT LOADER — pantalla de carga inicial
+    ══════════════════════════════════════════ */
+    #bootLoader {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(ellipse at center, #0d1e4a 0%, #060a1c 55%, #000000 100%);
+      overflow: hidden;
+      transition: opacity 0.6s ease;
+    }
+    #bootLoader.boot-hide {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #bootLoader::before {
+      content:'';
+      position:absolute;
+      inset:0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(0,0,0,0.25) 3px,
+        rgba(0,0,0,0.25) 4px
+      );
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .boot-center {
+      position: relative;
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 26px;
+      padding: 0 20px;
+    }
+
+    .boot-title {
+      font-family: 'Press Start 2P', cursive;
+      font-size: clamp(15px, 2.6vw, 28px);
+      color: #00eaff;
+      text-shadow:
+        0 0 6px #00eaff,
+        0 0 18px #00eaff,
+        0 0 34px #ff2d78,
+        3px 3px 0 #0b0f1a;
+      text-align: center;
+      line-height: 1.9;
+      letter-spacing: 2px;
+      -webkit-font-smoothing: none;
+      animation: bootBlink 1.15s step-end infinite;
+    }
+    @keyframes bootBlink {
+      0%, 45%  { opacity: 1; }
+      46%, 100%{ opacity: 0.18; }
+    }
+
+    .boot-sub {
+      font-family: 'Press Start 2P', cursive;
+      font-size: 11px;
+      color: #ffe600;
+      text-shadow: 0 0 8px #ffe600, 0 0 18px #ffe600;
+      letter-spacing: 3px;
+      animation: bootDots 1.4s steps(1) infinite;
+    }
+    .boot-sub::after {
+      content: attr(data-dots);
+    }
+
+    .boot-bar-wrap {
+      width: min(60vw, 420px);
+      height: 14px;
+      border: 3px solid #00eaff;
+      background: #0b0f1a;
+      box-shadow: 0 0 0 3px #0b0f1a, 0 0 0 5px #ffe600, 0 0 14px 2px rgba(0,234,255,0.5);
+      position: relative;
+      overflow: hidden;
+    }
+    .boot-bar-fill {
+      position: absolute;
+      top:0; left:0; bottom:0;
+      width: 0%;
+      background: repeating-linear-gradient(
+        45deg,
+        #ff2d78, #ff2d78 6px,
+        #ffe600 6px, #ffe600 12px
+      );
+      animation: bootFill 4s ease-in-out forwards;
+    }
+    @keyframes bootFill { from { width: 0%; } to { width: 100%; } }
+
+    /* ── figuras geométricas / runas retro 3D flotantes ── */
+    .boot-shape {
+      position: absolute;
+      z-index: 1;
+      perspective: 500px;
+      opacity: 0.85;
+    }
+    .boot-shape .spin3d {
+      transform-style: preserve-3d;
+      animation: bootSpin 6s linear infinite, bootFloat 4.2s ease-in-out infinite;
+    }
+    @keyframes bootSpin {
+      0%   { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+      100% { transform: rotateX(360deg) rotateY(360deg) rotateZ(360deg); }
+    }
+    @keyframes bootFloat {
+      0%, 100% { margin-top: 0px; }
+      50%      { margin-top: -18px; }
+    }
+
+    .boot-diamond {
+      width: 34px; height: 34px;
+      background: transparent;
+      border: 3px solid #00eaff;
+      box-shadow: 0 0 10px #00eaff, 0 0 22px rgba(0,234,255,0.5);
+      transform: rotate(45deg);
+    }
+    .boot-triangle {
+      width: 0; height: 0;
+      border-left: 20px solid transparent;
+      border-right: 20px solid transparent;
+      border-bottom: 34px solid #ff2d78;
+      filter: drop-shadow(0 0 8px #ff2d78) drop-shadow(0 0 16px rgba(255,45,120,0.6));
+    }
+    .boot-hex {
+      width: 30px; height: 17px;
+      background: #ffe600;
+      box-shadow: 0 0 10px #ffe600, 0 0 20px rgba(255,230,0,0.5);
+      position: relative;
+    }
+    .boot-hex::before, .boot-hex::after {
+      content:'';
+      position:absolute;
+      left:0; width:100%;
+      border-left: 15px solid transparent;
+      border-right: 15px solid transparent;
+    }
+    .boot-hex::before { bottom: 100%; border-bottom: 9px solid #ffe600; }
+    .boot-hex::after  { top: 100%; border-top: 9px solid #ffe600; }
+
+    .boot-cube {
+      width: 30px; height: 30px;
+      background: rgba(0,234,255,0.12);
+      border: 3px solid #00eaff;
+      box-shadow:
+        4px 0 0 0 #ff2d78,
+        0 4px 0 0 #ff2d78,
+        4px 4px 0 0 #8b0034;
+    }
+
+    .boot-rune {
+      font-family: 'Press Start 2P', cursive;
+      font-size: 26px;
+      color: #00eaff;
+      text-shadow: 0 0 8px #00eaff, 0 0 20px #00eaff, 0 0 30px #ff2d78;
+    }
+    .boot-rune.pink  { color: #ff2d78; text-shadow: 0 0 8px #ff2d78, 0 0 20px #ff2d78; }
+    .boot-rune.yellow{ color: #ffe600; text-shadow: 0 0 8px #ffe600, 0 0 20px #ffe600; }
+
+    /* posiciones alrededor de toda la pantalla */
+    .boot-pos-1  { top: 6%;  left: 6%; }
+    .boot-pos-2  { top: 6%;  right: 6%; }
+    .boot-pos-3  { bottom: 8%; left: 6%; }
+    .boot-pos-4  { bottom: 8%; right: 6%; }
+    .boot-pos-5  { top: 42%; left: 3%; }
+    .boot-pos-6  { top: 42%; right: 3%; }
+    .boot-pos-7  { top: 16%; left: 26%; }
+    .boot-pos-8  { top: 16%; right: 26%; }
+    .boot-pos-9  { bottom: 16%; left: 24%; }
+    .boot-pos-10 { bottom: 16%; right: 24%; }
+    .boot-pos-11 { top: 50%; left: 12%; }
+    .boot-pos-12 { top: 50%; right: 12%; }
+  </style>
+</head>
+<body>
+
+<!-- ══ BOOT LOADER: pantalla de carga al entrar/recargar ══ -->
+<div id="bootLoader">
+  <div class="boot-shape boot-pos-1"><div class="spin3d"><div class="boot-diamond"></div></div></div>
+  <div class="boot-shape boot-pos-2"><div class="spin3d"><div class="boot-triangle"></div></div></div>
+  <div class="boot-shape boot-pos-3"><div class="spin3d"><div class="boot-hex"></div></div></div>
+  <div class="boot-shape boot-pos-4"><div class="spin3d"><div class="boot-cube"></div></div></div>
+  <div class="boot-shape boot-pos-5"><div class="spin3d"><span class="boot-rune">ᛝ</span></div></div>
+  <div class="boot-shape boot-pos-6"><div class="spin3d"><span class="boot-rune pink">ᚱ</span></div></div>
+  <div class="boot-shape boot-pos-7"><div class="spin3d"><div class="boot-triangle"></div></div></div>
+  <div class="boot-shape boot-pos-8"><div class="spin3d"><div class="boot-diamond"></div></div></div>
+  <div class="boot-shape boot-pos-9"><div class="spin3d"><span class="boot-rune yellow">ᛟ</span></div></div>
+  <div class="boot-shape boot-pos-10"><div class="spin3d"><div class="boot-hex"></div></div></div>
+  <div class="boot-shape boot-pos-11"><div class="spin3d"><span class="boot-rune">ᚨ</span></div></div>
+  <div class="boot-shape boot-pos-12"><div class="spin3d"><div class="boot-cube"></div></div></div>
+
+  <div class="boot-center">
+    <div class="boot-title">By Juan Caldon<br>and Duvan Lesmes</div>
+    <div class="boot-bar-wrap"><div class="boot-bar-fill"></div></div>
+    <div class="boot-sub" id="bootDots" data-dots="LOADING">LOADING</div>
+  </div>
+</div>
+
+<!-- ══ MÓDULO 1: PDF VIEWER OVERLAY (original) ══ -->
+<div id="pdfOverlay" class="retro-overlay">
+  <div id="pdfViewer">
+    <div id="pdfFrame" class="retro-frame">
+      <button id="btnClose" class="retro-close-btn">✕</button>
+      <div id="pdfLoading" class="retro-loading">LOADING... ▌</div>
+      <canvas id="pdfCanvas" style="display:none;"></canvas>
+      <div id="flipOverlayLeft"></div>
+      <div id="flipOverlayRight"></div>
+    </div>
+    <div class="pdf-controls">
+      <button class="retro-btn" id="btnPrev">PREV</button>
+      <span id="pdfPageInfo">01 / ??</span>
+      <button class="retro-btn" id="btnNext">NEXT</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MÓDULO 2: PDF VIEWER OVERLAY (mismo esquema del módulo 1) ══ -->
+<div id="pdfOverlay2" class="retro-overlay">
+  <div id="pdfViewer2">
+    <div id="pdfFrame2" class="retro-frame">
+      <button id="btnClose2" class="retro-close-btn">✕</button>
+      <div id="pdfLoading2" class="retro-loading">LOADING... ▌</div>
+      <canvas id="pdfCanvas2" style="display:none;"></canvas>
+      <div id="flipOverlayLeft2"></div>
+      <div id="flipOverlayRight2"></div>
+    </div>
+    <div class="pdf-controls">
+      <button class="retro-btn" id="btnPrev2">PREV</button>
+      <span id="pdfPageInfo2">01 / ??</span>
+      <button class="retro-btn" id="btnNext2">NEXT</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MÓDULO 4: PDF VIEWER OVERLAY (mismo esquema del módulo 1) ══ -->
+<div id="pdfOverlay4" class="retro-overlay">
+  <div id="pdfViewer4">
+    <div id="pdfFrame4" class="retro-frame">
+      <button id="btnClose4" class="retro-close-btn">✕</button>
+      <div id="pdfLoading4" class="retro-loading">LOADING... ▌</div>
+      <canvas id="pdfCanvas4" style="display:none;"></canvas>
+      <div id="flipOverlayLeft4"></div>
+      <div id="flipOverlayRight4"></div>
+    </div>
+    <div class="pdf-controls">
+      <button class="retro-btn" id="btnPrev4">PREV</button>
+      <span id="pdfPageInfo4">01 / ??</span>
+      <button class="retro-btn" id="btnNext4">NEXT</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MÓDULO 3: GIT VIEWER OVERLAY (PDF + Videos) ══ -->
+<div id="gitOverlay" class="retro-overlay">
+  <div id="gitViewer">
+    <div id="gitFrame" class="retro-frame">
+      <button id="gitBtnClose" class="retro-close-btn">✕</button>
+
+      <!-- Loading state -->
+      <div id="gitLoading" class="retro-loading">LOADING... ▌</div>
+
+      <!-- PDF Canvas -->
+      <canvas id="gitPdfCanvas" style="display:none;"></canvas>
+      <div id="gitFlipLeft"></div>
+      <div id="gitFlipRight"></div>
+
+      <!-- Video element — download blocked -->
+      <video id="gitVideo"
+             controls
+             preload="metadata"
+             controlsList="nodownload nofullscreen"
+             oncontextmenu="return false;"
+             disablePictureInPicture></video>
+
+      <!-- Play icon overlay — starts hidden, shown when video is paused -->
+      <div id="gitPlayIcon">
+        <span>▶</span>
+      </div>
+    </div>
+
+    <!-- Controls row -->
+    <div class="git-controls">
+      <!-- Prev / Next for PDF pages OR video switch -->
+      <button class="retro-btn" id="gitBtnPrev">PREV</button>
+
+      <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+        <span id="gitTabInfo">PDF: 01 / ??</span>
+        <span id="gitPageInfo" style="display:none;"></span>
+      </div>
+
+      <button class="retro-btn" id="gitBtnNext">NEXT</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- HUD / UI -->
+<div class="ui">
+  <div class="interactuar">
+      <img src="img/controles.png">
+  </div>
+</div>
+
+<div class="panelUI" id="infoBox">
+<h2 id="title"></h2>
+<p id="text"></p>
+</div>
+
+<div class="hud">
+  <div class="hearts">
+    <img src="img/corazon.png">
+    <img src="img/corazon.png">
+    <img src="img/corazon.png">
+  </div>
+  <div class="coins">
+    <img src="img/moneda.png">
+    <span>x 00</span>
+  </div>
+  <div class="keys">
+    <img src="img/llave.png">
+    <span>x 0/4</span>
+  </div>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+// ══════════════════════════════════════════════════════════
+//  PDF.js setup
+// ══════════════════════════════════════════════════════════
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+
+// ══════════════════════════════════════════════════════════
+//  MÓDULO 1 – BRANDING PDF VIEWER (original, unchanged)
+// ══════════════════════════════════════════════════════════
+let pdfDoc       = null;
+let pdfCurPage   = 1;
+let pdfRendering = false;
+let pdfAnimating = false;
+
+const overlay    = document.getElementById('pdfOverlay');
+const pdfCanvas  = document.getElementById('pdfCanvas');
+const pdfCtx     = pdfCanvas.getContext('2d');
+const pdfLoading = document.getElementById('pdfLoading');
+const pageInfo   = document.getElementById('pdfPageInfo');
+const btnPrev    = document.getElementById('btnPrev');
+const btnNext    = document.getElementById('btnNext');
+const btnClose   = document.getElementById('btnClose');
+const flipL      = document.getElementById('flipOverlayLeft');
+const flipR      = document.getElementById('flipOverlayRight');
+
+function renderPage(num) {
+  if (pdfRendering) return;
+  pdfRendering = true;
+  pdfDoc.getPage(num).then(page => {
+    const maxW  = window.innerWidth  * 0.78;
+    const maxH  = window.innerHeight * 0.72;
+    const vp0   = page.getViewport({ scale: 1 });
+    const scale = Math.min(maxW / vp0.width, maxH / vp0.height);
+    const vp    = page.getViewport({ scale });
+    pdfCanvas.width  = vp.width;
+    pdfCanvas.height = vp.height;
+    page.render({ canvasContext: pdfCtx, viewport: vp }).promise.then(() => {
+      pdfRendering = false;
+      pdfLoading.style.display = 'none';
+      pdfCanvas.style.display  = 'block';
+      pageInfo.textContent =
+        String(pdfCurPage).padStart(2,'0') + ' / ' +
+        String(pdfDoc.numPages).padStart(2,'0');
+    });
+  });
+}
+
+function flipAndGo(direction) {
+  if (pdfAnimating) return;
+  if (direction === 'next' && pdfCurPage >= pdfDoc.numPages) return;
+  if (direction === 'prev' && pdfCurPage <= 1) return;
+  pdfAnimating = true;
+  const el  = direction === 'next' ? flipR : flipL;
+  const cls = direction === 'next' ? 'animFlipRight' : 'animFlipLeft';
+  el.classList.add(cls);
+  el.addEventListener('animationend', () => {
+    el.classList.remove(cls);
+    pdfAnimating = false;
+    pdfCurPage += direction === 'next' ? 1 : -1;
+    renderPage(pdfCurPage);
+  }, { once: true });
+}
+
+function openPdfViewer() {
+  overlay.classList.add('active');
+  gameInputBlocked = true;
+  if (pdfDoc) { renderPage(pdfCurPage); return; }
+  pdfLoading.style.display = 'block';
+  pdfCanvas.style.display  = 'none';
+  pdfjsLib.getDocument('Manual_retro_branding.pdf').promise.then(doc => {
+    pdfDoc = doc;
+    renderPage(pdfCurPage);
+  }).catch(err => {
+    pdfLoading.textContent = 'ERROR AL CARGAR PDF';
+    console.error(err);
+  });
+}
+
+function closePdfViewer() {
+  overlay.classList.remove('active');
+  gameInputBlocked = false;
+}
+
+btnNext.addEventListener('click',  () => flipAndGo('next'));
+btnPrev.addEventListener('click',  () => flipAndGo('prev'));
+btnClose.addEventListener('click', closePdfViewer);
+
+document.addEventListener('keydown', e => {
+  if (!overlay.classList.contains('active')) return;
+  if (e.code === 'ArrowRight') flipAndGo('next');
+  if (e.code === 'ArrowLeft')  flipAndGo('prev');
+  if (e.code === 'Escape')     closePdfViewer();
+});
+
+
+// ══════════════════════════════════════════════════════════
+//  MÓDULO 2 – PARRILLA DE CONTENIDO PDF VIEWER (mismo esquema del módulo 1)
+// ══════════════════════════════════════════════════════════
+let pdfDoc2       = null;
+let pdfCurPage2   = 1;
+let pdfRendering2 = false;
+let pdfAnimating2 = false;
+
+const overlay2    = document.getElementById('pdfOverlay2');
+const pdfCanvas2  = document.getElementById('pdfCanvas2');
+const pdfCtx2     = pdfCanvas2.getContext('2d');
+const pdfLoading2 = document.getElementById('pdfLoading2');
+const pageInfo2   = document.getElementById('pdfPageInfo2');
+const btnPrev2    = document.getElementById('btnPrev2');
+const btnNext2    = document.getElementById('btnNext2');
+const btnClose2   = document.getElementById('btnClose2');
+const flipL2      = document.getElementById('flipOverlayLeft2');
+const flipR2      = document.getElementById('flipOverlayRight2');
+
+function renderPage2(num) {
+  if (pdfRendering2) return;
+  pdfRendering2 = true;
+  pdfDoc2.getPage(num).then(page => {
+    const maxW  = window.innerWidth  * 0.78;
+    const maxH  = window.innerHeight * 0.72;
+    const vp0   = page.getViewport({ scale: 1 });
+    const scale = Math.min(maxW / vp0.width, maxH / vp0.height);
+    const vp    = page.getViewport({ scale });
+    pdfCanvas2.width  = vp.width;
+    pdfCanvas2.height = vp.height;
+    page.render({ canvasContext: pdfCtx2, viewport: vp }).promise.then(() => {
+      pdfRendering2 = false;
+      pdfLoading2.style.display = 'none';
+      pdfCanvas2.style.display  = 'block';
+      pageInfo2.textContent =
+        String(pdfCurPage2).padStart(2,'0') + ' / ' +
+        String(pdfDoc2.numPages).padStart(2,'0');
+    });
+  });
+}
+
+function flipAndGo2(direction) {
+  if (pdfAnimating2) return;
+  if (direction === 'next' && pdfCurPage2 >= pdfDoc2.numPages) return;
+  if (direction === 'prev' && pdfCurPage2 <= 1) return;
+  pdfAnimating2 = true;
+  const el  = direction === 'next' ? flipR2 : flipL2;
+  const cls = direction === 'next' ? 'animFlipRight' : 'animFlipLeft';
+  el.classList.add(cls);
+  el.addEventListener('animationend', () => {
+    el.classList.remove(cls);
+    pdfAnimating2 = false;
+    pdfCurPage2 += direction === 'next' ? 1 : -1;
+    renderPage2(pdfCurPage2);
+  }, { once: true });
+}
+
+function openPdfViewer2() {
+  overlay2.classList.add('active');
+  gameInputBlocked = true;
+  if (pdfDoc2) { renderPage2(pdfCurPage2); return; }
+  pdfLoading2.style.display = 'block';
+  pdfCanvas2.style.display  = 'none';
+  pdfjsLib.getDocument('Manual_parrilla_contenido.pdf').promise.then(doc => {
+    pdfDoc2 = doc;
+    renderPage2(pdfCurPage2);
+  }).catch(err => {
+    pdfLoading2.textContent = 'ERROR AL CARGAR PDF';
+    console.error(err);
+  });
+}
+
+function closePdfViewer2() {
+  overlay2.classList.remove('active');
+  gameInputBlocked = false;
+}
+
+btnNext2.addEventListener('click',  () => flipAndGo2('next'));
+btnPrev2.addEventListener('click',  () => flipAndGo2('prev'));
+btnClose2.addEventListener('click', closePdfViewer2);
+
+document.addEventListener('keydown', e => {
+  if (!overlay2.classList.contains('active')) return;
+  if (e.code === 'ArrowRight') flipAndGo2('next');
+  if (e.code === 'ArrowLeft')  flipAndGo2('prev');
+  if (e.code === 'Escape')     closePdfViewer2();
+});
+
+
+// ══════════════════════════════════════════════════════════
+//  MÓDULO 4 – GRABACIÓN DE AUDIO PDF VIEWER (mismo esquema del módulo 1)
+// ══════════════════════════════════════════════════════════
+let pdfDoc4       = null;
+let pdfCurPage4   = 1;
+let pdfRendering4 = false;
+let pdfAnimating4 = false;
+
+const overlay4    = document.getElementById('pdfOverlay4');
+const pdfCanvas4  = document.getElementById('pdfCanvas4');
+const pdfCtx4     = pdfCanvas4.getContext('2d');
+const pdfLoading4 = document.getElementById('pdfLoading4');
+const pageInfo4   = document.getElementById('pdfPageInfo4');
+const btnPrev4    = document.getElementById('btnPrev4');
+const btnNext4    = document.getElementById('btnNext4');
+const btnClose4   = document.getElementById('btnClose4');
+const flipL4      = document.getElementById('flipOverlayLeft4');
+const flipR4      = document.getElementById('flipOverlayRight4');
+
+function renderPage4(num) {
+  if (pdfRendering4) return;
+  pdfRendering4 = true;
+  pdfDoc4.getPage(num).then(page => {
+    const maxW  = window.innerWidth  * 0.78;
+    const maxH  = window.innerHeight * 0.72;
+    const vp0   = page.getViewport({ scale: 1 });
+    const scale = Math.min(maxW / vp0.width, maxH / vp0.height);
+    const vp    = page.getViewport({ scale });
+    pdfCanvas4.width  = vp.width;
+    pdfCanvas4.height = vp.height;
+    page.render({ canvasContext: pdfCtx4, viewport: vp }).promise.then(() => {
+      pdfRendering4 = false;
+      pdfLoading4.style.display = 'none';
+      pdfCanvas4.style.display  = 'block';
+      pageInfo4.textContent =
+        String(pdfCurPage4).padStart(2,'0') + ' / ' +
+        String(pdfDoc4.numPages).padStart(2,'0');
+    });
+  });
+}
+
+function flipAndGo4(direction) {
+  if (pdfAnimating4) return;
+  if (direction === 'next' && pdfCurPage4 >= pdfDoc4.numPages) return;
+  if (direction === 'prev' && pdfCurPage4 <= 1) return;
+  pdfAnimating4 = true;
+  const el  = direction === 'next' ? flipR4 : flipL4;
+  const cls = direction === 'next' ? 'animFlipRight' : 'animFlipLeft';
+  el.classList.add(cls);
+  el.addEventListener('animationend', () => {
+    el.classList.remove(cls);
+    pdfAnimating4 = false;
+    pdfCurPage4 += direction === 'next' ? 1 : -1;
+    renderPage4(pdfCurPage4);
+  }, { once: true });
+}
+
+function openPdfViewer4() {
+  overlay4.classList.add('active');
+  gameInputBlocked = true;
+  if (pdfDoc4) { renderPage4(pdfCurPage4); return; }
+  pdfLoading4.style.display = 'block';
+  pdfCanvas4.style.display  = 'none';
+  pdfjsLib.getDocument('Manual_grabacion_audio.pdf').promise.then(doc => {
+    pdfDoc4 = doc;
+    renderPage4(pdfCurPage4);
+  }).catch(err => {
+    pdfLoading4.textContent = 'ERROR AL CARGAR PDF';
+    console.error(err);
+  });
+}
+
+function closePdfViewer4() {
+  overlay4.classList.remove('active');
+  gameInputBlocked = false;
+}
+
+btnNext4.addEventListener('click',  () => flipAndGo4('next'));
+btnPrev4.addEventListener('click',  () => flipAndGo4('prev'));
+btnClose4.addEventListener('click', closePdfViewer4);
+
+document.addEventListener('keydown', e => {
+  if (!overlay4.classList.contains('active')) return;
+  if (e.code === 'ArrowRight') flipAndGo4('next');
+  if (e.code === 'ArrowLeft')  flipAndGo4('prev');
+  if (e.code === 'Escape')     closePdfViewer4();
+});
+
+
+// ══════════════════════════════════════════════════════════
+//  MÓDULO 3 – GIT VIEWER  (PDF + 2 videos)
+//  Sections:  0 = PDF manual-git   |  1 = video gir-arrastrar  |  2 = video git-consola
+// ══════════════════════════════════════════════════════════
+const GIT_SECTIONS = [
+  { type: 'video', src: 'gir-arrastrar.mp4',    label: 'VIDEO 1: ARRASTRAR' },
+  { type: 'video', src: 'git-consola.mp4',       label: 'VIDEO 2: CONSOLA'  }
+];
+
+let gitSection     = 0;   // current section index (0=PDF, 1=vid1, 2=vid2)
+let gitPdfDoc      = null;
+let gitPdfCurPage  = 1;
+let gitPdfRender   = false;
+let gitPdfAnim     = false;
+
+const gitOverlay   = document.getElementById('gitOverlay');
+const gitFrame     = document.getElementById('gitFrame');
+const gitLoading   = document.getElementById('gitLoading');
+const gitPdfCanvas = document.getElementById('gitPdfCanvas');
+const gitPdfCtx    = gitPdfCanvas.getContext('2d');
+const gitVideo     = document.getElementById('gitVideo');
+const gitPlayIcon  = document.getElementById('gitPlayIcon');
+const gitFlipLeft  = document.getElementById('gitFlipLeft');
+const gitFlipRight = document.getElementById('gitFlipRight');
+const gitTabInfo   = document.getElementById('gitTabInfo');
+const gitPageInfo  = document.getElementById('gitPageInfo');
+const gitBtnPrev   = document.getElementById('gitBtnPrev');
+const gitBtnNext   = document.getElementById('gitBtnNext');
+const gitBtnClose  = document.getElementById('gitBtnClose');
+
+// ── helpers ──────────────────────────────────────────────
+function gitUpdateTabLabel() {
+  const sec = GIT_SECTIONS[gitSection];
+  if (sec.type === 'pdf') {
+    const total = gitPdfDoc ? String(gitPdfDoc.numPages).padStart(2,'0') : '??';
+    gitTabInfo.textContent = sec.label + '\n' +
+      String(gitPdfCurPage).padStart(2,'0') + ' / ' + total;
+  } else {
+    gitTabInfo.textContent = sec.label;
+  }
+}
+
+// ── render git PDF page ───────────────────────────────────
+function gitRenderPage(num) {
+  if (gitPdfRender) return;
+  gitPdfRender = true;
+  gitPdfDoc.getPage(num).then(page => {
+    const maxW  = window.innerWidth  * 0.78;
+    const maxH  = window.innerHeight * 0.68;
+    const vp0   = page.getViewport({ scale: 1 });
+    const scale = Math.min(maxW / vp0.width, maxH / vp0.height);
+    const vp    = page.getViewport({ scale });
+    gitPdfCanvas.width  = vp.width;
+    gitPdfCanvas.height = vp.height;
+    page.render({ canvasContext: gitPdfCtx, viewport: vp }).promise.then(() => {
+      gitPdfRender = false;
+      gitLoading.style.display    = 'none';
+      gitPdfCanvas.style.display  = 'block';
+      gitVideo.style.display      = 'none';
+      gitPlayIcon.classList.remove('visible');   // hide via class
+      gitUpdateTabLabel();
+    });
+  });
+}
+
+// ── flip animation for git PDF ────────────────────────────
+function gitFlipAndGo(direction) {
+  if (gitPdfAnim) return;
+  if (direction === 'next' && gitPdfCurPage >= gitPdfDoc.numPages) return;
+  if (direction === 'prev' && gitPdfCurPage <= 1) return;
+  gitPdfAnim = true;
+  const el  = direction === 'next' ? gitFlipRight : gitFlipLeft;
+  const cls = direction === 'next' ? 'animFlipRight' : 'animFlipLeft';
+  el.classList.add(cls);
+  el.addEventListener('animationend', () => {
+    el.classList.remove(cls);
+    gitPdfAnim = false;
+    gitPdfCurPage += direction === 'next' ? 1 : -1;
+    gitRenderPage(gitPdfCurPage);
+  }, { once: true });
+}
+
+// ── show PDF section ──────────────────────────────────────
+function gitShowPdf() {
+  gitVideo.pause();
+  gitVideo.style.display     = 'none';
+  gitPlayIcon.classList.remove('visible');   // hide play icon via class
+  gitPdfCanvas.style.display = 'none';
+  gitLoading.style.display   = 'block';
+  gitLoading.textContent     = 'LOADING... ▌';
+
+  if (gitPdfDoc) {
+    gitRenderPage(gitPdfCurPage);
+  } else {
+    pdfjsLib.getDocument('manual-git.pdf').promise.then(doc => {
+      gitPdfDoc = doc;
+      gitRenderPage(gitPdfCurPage);
+    }).catch(err => {
+      gitLoading.textContent = 'ERROR AL CARGAR PDF';
+      console.error(err);
+    });
+  }
+}
+
+// ── show Video section ────────────────────────────────────
+function gitShowVideo(src) {
+  gitPdfCanvas.style.display  = 'none';
+  gitLoading.style.display    = 'none';
+  gitVideo.style.display      = 'block';
+
+  // Show play icon via class (matches the CSS .visible → display:flex)
+  gitPlayIcon.classList.add('visible');
+
+  // Only reload src if it actually changed (avoids re-buffering same video)
+  if (gitVideo.getAttribute('data-src') !== src) {
+    gitVideo.pause();
+    gitVideo.removeAttribute('src');
+    gitVideo.load();               // clear previous video
+    gitVideo.src = src;
+    gitVideo.setAttribute('data-src', src);
+    gitVideo.load();
+  }
+
+  gitUpdateTabLabel();
+}
+
+// ── switch to a section ───────────────────────────────────
+function gitGoToSection(idx) {
+  if (idx < 0 || idx >= GIT_SECTIONS.length) return;
+  gitSection = idx;
+  const sec = GIT_SECTIONS[idx];
+  if (sec.type === 'pdf') {
+    gitShowPdf();
+  } else {
+    gitShowVideo(sec.src);
+  }
+  // Buttons always stay full yellow — no opacity changes
+}
+
+// ── open git viewer ───────────────────────────────────────
+function openGitViewer() {
+  gitOverlay.classList.add('active');
+  gameInputBlocked = true;
+  gitGoToSection(gitSection);  // resume where we left off
+}
+
+// ── close git viewer ──────────────────────────────────────
+function closeGitViewer() {
+  gitOverlay.classList.remove('active');
+  gitVideo.pause();
+  gitPlayIcon.classList.remove('visible');
+  gameInputBlocked = false;
+}
+
+// ── button logic ──────────────────────────────────────────
+gitBtnPrev.addEventListener('click', () => {
+  const sec = GIT_SECTIONS[gitSection];
+  if (sec.type === 'pdf' && gitPdfCurPage > 1) {
+    // still pages left to go back inside PDF
+    gitFlipAndGo('prev');
+  } else if (sec.type === 'pdf' && gitSection > 0) {
+    // at first page of PDF → go to previous section (shouldn't happen as PDF is first, but safety)
+    gitGoToSection(gitSection - 1);
+  } else if (sec.type !== 'pdf') {
+    gitGoToSection(gitSection - 1);
+  }
+});
+
+gitBtnNext.addEventListener('click', () => {
+  const sec = GIT_SECTIONS[gitSection];
+  if (sec.type === 'pdf') {
+    if (gitPdfDoc && gitPdfCurPage < gitPdfDoc.numPages) {
+      gitFlipAndGo('next');
+    } else if (gitPdfDoc && gitPdfCurPage >= gitPdfDoc.numPages) {
+      // finished PDF → go to first video
+      gitGoToSection(gitSection + 1);
+    }
+  } else {
+    gitGoToSection(gitSection + 1);
+  }
+});
+
+gitBtnClose.addEventListener('click', closeGitViewer);
+
+// ── video play/pause — both play icon click AND video click ──
+function gitTogglePlay() {
+  if (gitVideo.paused || gitVideo.ended) {
+    gitVideo.play().then(() => {
+      gitPlayIcon.classList.remove('visible');
+    }).catch(() => {
+      // autoplay blocked or other error — keep icon visible
+      gitPlayIcon.classList.add('visible');
+    });
+  } else {
+    gitVideo.pause();
+    gitPlayIcon.classList.add('visible');
+  }
+}
+
+// Clicking the play icon triggers play
+gitPlayIcon.addEventListener('click', gitTogglePlay);
+
+// Clicking directly on the video (outside controls bar) toggles play
+gitVideo.addEventListener('click', e => {
+  // Only toggle if the click is not on the controls bar area
+  const controlsH = 40; // approximate controls bar height in px
+  const rect = gitVideo.getBoundingClientRect();
+  if (e.clientY < rect.bottom - controlsH) {
+    gitTogglePlay();
+  }
+});
+
+// Sync icon with actual video state
+gitVideo.addEventListener('play',   () => gitPlayIcon.classList.remove('visible'));
+gitVideo.addEventListener('pause',  () => gitPlayIcon.classList.add('visible'));
+gitVideo.addEventListener('ended',  () => gitPlayIcon.classList.add('visible'));
+
+// Show icon once video metadata is ready (so we know it loaded)
+gitVideo.addEventListener('loadedmetadata', () => {
+  if (gitVideo.paused) gitPlayIcon.classList.add('visible');
+});
+
+// ── keyboard nav for git overlay ─────────────────────────
+document.addEventListener('keydown', e => {
+  if (!gitOverlay.classList.contains('active')) return;
+  if (e.code === 'Escape') {
+    closeGitViewer();
+    return;
+  }
+  const sec = GIT_SECTIONS[gitSection];
+  if (e.code === 'ArrowRight') {
+    if (sec.type === 'pdf' && gitPdfDoc && gitPdfCurPage < gitPdfDoc.numPages) {
+      gitFlipAndGo('next');
+    } else if (sec.type === 'pdf' && gitPdfDoc && gitPdfCurPage >= gitPdfDoc.numPages) {
+      gitGoToSection(gitSection + 1);
+    } else {
+      gitGoToSection(gitSection + 1);
+    }
+  }
+  if (e.code === 'ArrowLeft') {
+    if (sec.type === 'pdf' && gitPdfCurPage > 1) {
+      gitFlipAndGo('prev');
+    } else {
+      gitGoToSection(gitSection - 1);
+    }
+  }
+});
+
+
+// ══════════════════════════════════════════════════════════
+//  GAME ENGINE
+// ══════════════════════════════════════════════════════════
+let gameInputBlocked = false;
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d', { alpha:false });
+
+canvas.width  = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const worldWidth = 2600;
+
+const player = {
+  x: 100,
+  y: canvas.height - 300,
+  w: 105,
+  h: 140,
+  speed: 3.5,
+  frame: 0,
+  tick: 0
+};
+
+const idleR   = new Image(); idleR.src   = "img/Yeiko5.png";
+const idleL   = new Image(); idleL.src   = "img/Yeiko6.png";
+const spriteR1= new Image(); spriteR1.src= "img/Yeiko.png";
+const spriteR2= new Image(); spriteR2.src= "img/Yeiko2.png";
+const spriteL1= new Image(); spriteL1.src= "img/Yeiko3.png";
+const spriteL2= new Image(); spriteL2.src= "img/Yeiko4.png";
+
+player.direction = "right";
+const keys = {};
+let cameraX = 0;
+
+// MÓDULOS
+const modules = [
+  {
+    x: 550,
+    img: "img/modulo1.png",
+    type: 'pdf',
+    title: '0 - Cartilla de Branding',
+    text: ''
+  },
+  {
+    x: 1050,
+    img: "img/modulo2.png",
+    type: "pdf2",
+    title: "2 - Técnica"
+  },
+  {
+    x: 1550,
+    img: "img/modulo3.png",
+    type: 'git',           // ← NEW: triggers git viewer
+    title: '3 - Git',
+    text: ''
+  },
+  {
+    x: 2100,
+    img: "img/modulo4.png",
+    type: "pdf4",
+    title: "4 - Impacto"
+  }
+];
+
+modules.forEach(m => {
+  const image = new Image();
+  image.src = m.img;
+  m.image = image;
+});
+
+const background   = new Image(); background.src   = "img/fondo.png";
+const floorTexture = new Image(); floorTexture.src = "img/suelo.png";
+
+function drawBackground(){
+  ctx.drawImage(background, -cameraX, -100, 2600, 1350);
+}
+
+function drawFloor(){
+  ctx.drawImage(floorTexture, -cameraX, canvas.height - -270, worldWidth, -1310);
+}
+
+function drawPlayer(){
+  player.tick++;
+  const moving = keys['ArrowRight'] || keys['ArrowLeft'];
+
+  if (moving && player.tick % 40 === 0)
+    player.frame = player.frame === 0 ? 1 : 0;
+
+  let sprite;
+  if (!moving) {
+    sprite = player.direction === "right" ? idleR : idleL;
+  } else if (player.direction === "right") {
+    sprite = player.frame === 0 ? spriteR1 : spriteR2;
+  } else {
+    sprite = player.frame === 0 ? spriteL1 : spriteL2;
+  }
+
+  ctx.drawImage(sprite, player.x - cameraX, player.y, player.w, player.h);
+}
+
+function drawModules(){
+  modules.forEach(m => {
+    ctx.drawImage(m.image, m.x - cameraX, canvas.height - 578, 250, 400);
+  });
+}
+
+function update(){
+  if (gameInputBlocked) return;
+
+  if (keys['ArrowRight']) { player.x += player.speed; player.direction = "right"; }
+  if (keys['ArrowLeft'])  { player.x -= player.speed; player.direction = "left";  }
+
+  if (player.x < 0) player.x = 0;
+  if (player.x > worldWidth - player.w) player.x = worldWidth - player.w;
+
+  cameraX = player.x - canvas.width / 2;
+  if (cameraX < 0) cameraX = 0;
+  if (cameraX > worldWidth - canvas.width) cameraX = worldWidth - canvas.width;
+}
+
+function interact(){
+  if (gameInputBlocked) return;
+  modules.forEach(m => {
+    if (player.x < m.x + 120 && player.x + player.w > m.x) {
+      document.getElementById('infoBox').style.display = 'none';
+      if (m.type === 'pdf') {
+        openPdfViewer();
+      } else if (m.type === 'pdf2') {
+        openPdfViewer2();
+      } else if (m.type === 'pdf4') {
+        openPdfViewer4();
+      } else if (m.type === 'git') {
+        openGitViewer();
+      } else {
+        document.getElementById('title').innerText = m.title;
+        document.getElementById('text').innerText  = m.text;
+        document.getElementById('infoBox').style.display = 'block';
+      }
+    }
+  });
+}
+
+function gameLoop(){
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawBackground();
+  drawFloor();
+  drawModules();
+  drawPlayer();
+  update();
+  requestAnimationFrame(gameLoop);
+}
+
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space') interact();
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+gameLoop();
+</script>
+
+<script>
+// ══════════════════════════════════════════════════════════
+//  BOOT LOADER — control de la pantalla de carga inicial
+// ══════════════════════════════════════════════════════════
+(function () {
+  const boot     = document.getElementById('bootLoader');
+  const bootDots = document.getElementById('bootDots');
+  const MIN_TIME = 4000; // ms mínimo visible (4s), sincronizado con la barra de carga
+  const startTs  = performance.now();
+
+  // Bloquea el teclado del juego mientras el boot loader está visible
+  window.addEventListener('keydown', e => {
+    if (document.body.contains(boot)) {
+      e.stopImmediatePropagation();
+    }
+  }, true);
+
+  // animación de puntos "LOADING", "LOADING.", "LOADING..", "LOADING..."
+  const dotFrames = ['LOADING', 'LOADING.', 'LOADING..', 'LOADING...'];
+  let dotIdx = 0;
+  const dotTimer = setInterval(() => {
+    dotIdx = (dotIdx + 1) % dotFrames.length;
+    bootDots.setAttribute('data-dots', dotFrames[dotIdx]);
+    bootDots.textContent = '';
+  }, 350);
+
+  function hideBoot() {
+    clearInterval(dotTimer);
+    boot.classList.add('boot-hide');
+    setTimeout(() => { boot.remove(); }, 650);
+  }
+
+  window.addEventListener('load', () => {
+    const elapsed  = performance.now() - startTs;
+    const remaining = Math.max(MIN_TIME - elapsed, 0);
+    setTimeout(hideBoot, remaining);
+  });
+
+  // fallback por si el evento load tarda demasiado o no llega
+  setTimeout(hideBoot, 8000);
+})();
+</script>
+
+</body>
+</html>
