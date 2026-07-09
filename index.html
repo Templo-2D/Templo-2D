@@ -1,14 +1,13 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-      <title>Templo-2D</title>
+      <title>Museo-2d</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
-    <link rel="icon" type="image/png" href="img/LOGO 3D.png">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
   <style>
@@ -406,13 +405,17 @@
     }
 
     .boot-center {
-      position: relative;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
       z-index: 3;
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 26px;
       padding: 0 20px;
+      width: 100%;
     }
 
     .boot-title {
@@ -538,6 +541,94 @@
     .boot-rune.pink  { color: #ff2d78; text-shadow: 0 0 8px #ff2d78, 0 0 20px #ff2d78; }
     .boot-rune.yellow{ color: #ffe600; text-shadow: 0 0 8px #ffe600, 0 0 20px #ffe600; }
 
+    /* ── FASE 2: panel "Cómo interactuar" + botón ACEPTAR ── */
+    #bootLoadingView {
+      transition: opacity 0.4s ease;
+    }
+    #bootLoadingView.boot-fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .boot-accept-panel {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 3;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+      padding: 34px 42px;
+      max-width: 90vw;
+      background: #0b0f1a;
+      border: 4px solid #00eaff;
+      box-shadow:
+        0 0 0 4px #0b0f1a,
+        0 0 0 8px #ffe600,
+        0 0 0 12px #0b0f1a,
+        0 0 0 16px #ff2d78,
+        0 0 30px 14px rgba(0,234,255,0.28);
+      opacity: 0;
+      transition: opacity 0.6s ease;
+    }
+    .boot-accept-panel.show {
+      display: flex;
+      opacity: 1;
+    }
+
+    .boot-accept-title {
+      font-family: 'Press Start 2P', cursive;
+      font-size: clamp(13px, 1.9vw, 18px);
+      color: #ffe600;
+      text-shadow: 0 0 8px #ffe600, 0 0 18px #ffe600;
+      letter-spacing: 2px;
+      text-align: center;
+    }
+
+    .boot-key-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .boot-key {
+      font-family: 'Press Start 2P', cursive;
+      font-size: 12px;
+      color: #0b0f1a;
+      background: #00eaff;
+      padding: 10px 14px;
+      min-width: 64px;
+      text-align: center;
+      box-shadow:
+        3px 0 0 0 #007a8a,
+        0 3px 0 0 #007a8a,
+        3px 3px 0 0 #003c44,
+        -2px -2px 0 0 #aef6ff;
+      letter-spacing: 1px;
+    }
+    .boot-key-space { min-width: 92px; }
+
+    .boot-key-arrows {
+      font-size: 34px;
+      min-width: 120px;
+      padding: 16px 20px;
+    }
+
+    .boot-key-label {
+      font-family: 'Press Start 2P', cursive;
+      font-size: 11px;
+      color: #ff8fb3;
+      text-shadow: 0 0 6px #ff2d78;
+      letter-spacing: 1px;
+    }
+
+    .boot-accept-btn-wrap {
+      margin-top: 6px;
+      animation: blink 1s step-end infinite;
+    }
+
     /* posiciones alrededor de toda la pantalla */
     .boot-pos-1  { top: 6%;  left: 6%; }
     .boot-pos-2  { top: 6%;  right: 6%; }
@@ -570,10 +661,28 @@
   <div class="boot-shape boot-pos-11"><div class="spin3d"><span class="boot-rune">ᚨ</span></div></div>
   <div class="boot-shape boot-pos-12"><div class="spin3d"><div class="boot-cube"></div></div></div>
 
-  <div class="boot-center">
+  <div class="boot-center" id="bootLoadingView">
     <div class="boot-title">By Juan Caldon<br>and Duvan Lesmes</div>
     <div class="boot-bar-wrap"><div class="boot-bar-fill"></div></div>
     <div class="boot-sub" id="bootDots" data-dots="LOADING">LOADING</div>
+  </div>
+
+  <div class="boot-accept-panel" id="bootAcceptPanel">
+    <div class="boot-accept-title">COMO INTERACTUAR:</div>
+
+    <div class="boot-key-row">
+      <span class="boot-key boot-key-arrows">→ ←</span>
+      <span class="boot-key-label">Moverse</span>
+    </div>
+
+    <div class="boot-key-row">
+      <span class="boot-key boot-key-space">SPACE</span>
+      <span class="boot-key-label">Abrir Módulos</span>
+    </div>
+
+    <div class="boot-accept-btn-wrap">
+      <button id="btnBootAccept" class="retro-btn">ACEPTAR</button>
+    </div>
   </div>
 </div>
 
@@ -1395,17 +1504,23 @@ gameLoop();
 //  BOOT LOADER — control de la pantalla de carga inicial
 // ══════════════════════════════════════════════════════════
 (function () {
-  const boot     = document.getElementById('bootLoader');
-  const bootDots = document.getElementById('bootDots');
-  const MIN_TIME = 4000; // ms mínimo visible (4s), sincronizado con la barra de carga
-  const startTs  = performance.now();
+  const boot        = document.getElementById('bootLoader');
+  const bootDots    = document.getElementById('bootDots');
+  const loadingView = document.getElementById('bootLoadingView');
+  const acceptPanel = document.getElementById('bootAcceptPanel');
+  const btnAccept   = document.getElementById('btnBootAccept');
+  const LOAD_TIME   = 4000; // duración fija de la fase de carga: 4s
 
   // Bloquea el teclado del juego mientras el boot loader está visible
+  // (fase de carga Y fase de aceptación, hasta hacer click en ACEPTAR)
   window.addEventListener('keydown', e => {
     if (document.body.contains(boot)) {
       e.stopImmediatePropagation();
     }
   }, true);
+  window.addEventListener('keydown', e => {
+    if (document.body.contains(boot)) e.preventDefault();
+  }, { capture: true });
 
   // animación de puntos "LOADING", "LOADING.", "LOADING..", "LOADING..."
   const dotFrames = ['LOADING', 'LOADING.', 'LOADING..', 'LOADING...'];
@@ -1416,20 +1531,24 @@ gameLoop();
     bootDots.textContent = '';
   }, 350);
 
-  function hideBoot() {
+  // FASE 1 → FASE 2: tras 5s exactos, se difumina el "LOADING"
+  // y aparece el panel "Cómo interactuar" (el fondo con figuras sigue animado)
+  function showAcceptPanel() {
     clearInterval(dotTimer);
+    loadingView.classList.add('boot-fade-out');
+    // saca el panel de carga del flujo flex una vez terminó su fundido,
+    // así el panel "ACEPTAR" queda perfectamente centrado en toda la página
+    setTimeout(() => { loadingView.style.display = 'none'; }, 400);
+    acceptPanel.classList.add('show');
+  }
+  setTimeout(showAcceptPanel, LOAD_TIME);
+
+  // Solo al hacer click en ACEPTAR se difumina todo el boot loader
+  // y se habilita el acceso al contenido de la web
+  btnAccept.addEventListener('click', () => {
     boot.classList.add('boot-hide');
     setTimeout(() => { boot.remove(); }, 650);
-  }
-
-  window.addEventListener('load', () => {
-    const elapsed  = performance.now() - startTs;
-    const remaining = Math.max(MIN_TIME - elapsed, 0);
-    setTimeout(hideBoot, remaining);
   });
-
-  // fallback por si el evento load tarda demasiado o no llega
-  setTimeout(hideBoot, 8000);
 })();
 </script>
 
